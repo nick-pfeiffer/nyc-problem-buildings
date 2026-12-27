@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NYC problem buildings map</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Space+Grotesk:wght@500;600&display=swap">
+<style>
+:root{color-scheme:light dark;
+  --bg:light-dark(#ffffff,#191919);--ink:light-dark(#0b0b10,#efefef);--sub:light-dark(#5b5b63,#9c9c9c);
+  --rule:light-dark(#e3e3e6,#333336);--panel:light-dark(#f4f5f6,#222225);--band:light-dark(#eafaf2,#07130d);
+  --dot:light-dark(rgba(20,20,30,.13),rgba(230,230,240,.13));
+  --heat:light-dark(#f47230,#e76624);--pest:light-dark(#257de0,#338ced);--mold:light-dark(#00b894,#00a888);--all:var(--ink)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,.fig b{font-family:"Space Grotesk",Inter,system-ui,sans-serif;font-weight:600}
+.band{padding-block:clamp(20px,3vw,40px);padding-inline:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+header.band{background:var(--band);padding-bottom:20px}
+h1{font-size:clamp(28px,4.2vw,46px);line-height:1.05;margin:0 0 10px;max-width:22ch}
+.lede{margin:0;max-width:68ch;color:var(--sub)}
+.figs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0;margin-top:20px;border-top:2px solid var(--ink)}
+.fig{padding:10px 12px 4px 0}
+.fig b{display:block;font-size:clamp(24px,3.2vw,36px);line-height:1.1}
+.fig span{font-size:14px;color:var(--sub);display:flex;gap:6px;align-items:center}
+.sw{width:11px;height:11px;border-radius:50%;flex:none;display:inline-block;box-shadow:0 0 0 1.5px var(--bg)}
+.controls{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin-bottom:12px}
+.seg{display:flex;flex-wrap:wrap;border:1px solid var(--rule);border-radius:10px;overflow:hidden}
+.seg button{font:inherit;font-size:15px;min-height:44px;padding:0 14px;border:0;background:transparent;color:var(--ink);cursor:pointer;display:flex;gap:7px;align-items:center}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.seg button+button{border-left:1px solid var(--rule)}
+button:focus-visible,input:focus-visible{outline:2px solid var(--pest);outline-offset:2px}
+label.chk{display:flex;gap:8px;align-items:center;min-height:44px;cursor:pointer}
+label.chk input{width:20px;height:20px}
+.search{position:relative;flex:1 1 220px;max-width:340px}
+.search input{width:100%;font:inherit;font-size:16px;min-height:44px;padding:0 12px;border:1px solid var(--rule);border-radius:10px;background:var(--bg);color:var(--ink)}
+.results{position:absolute;z-index:5;left:0;right:0;top:48px;background:var(--bg);border:1px solid var(--rule);border-radius:10px;margin:0;padding:4px;list-style:none;box-shadow:0 8px 24px rgba(0,0,0,.15)}
+.results:empty{display:none}
+.results button{all:unset;display:block;width:100%;box-sizing:border-box;padding:8px 10px;border-radius:6px;cursor:pointer;font-size:15px}
+.results button:hover,.results button:focus-visible{background:var(--panel)}
+.results small{color:var(--sub)}
+.stage{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:24px;align-items:start}
+.mapbox{position:relative;border:1px solid var(--rule);border-radius:12px;overflow:hidden;background:var(--bg)}
+canvas{display:block;width:100%;height:min(72vh,720px,max(360px,110vw));touch-action:none;cursor:grab}
+canvas.drag{cursor:grabbing}
+.zoom{position:absolute;right:10px;top:10px;display:flex;flex-direction:column;gap:6px}
+.zoom button{width:44px;height:44px;border-radius:10px;border:1px solid var(--rule);background:var(--bg);color:var(--ink);font-size:22px;cursor:pointer}
+.status{position:absolute;inset:0;display:grid;place-items:center;color:var(--sub);font-size:15px;pointer-events:none}
+.tip{position:absolute;z-index:4;pointer-events:none;background:var(--bg);border:1px solid var(--rule);border-radius:10px;padding:10px 12px;font-size:14px;line-height:1.4;box-shadow:0 8px 24px rgba(0,0,0,.18);width:260px;display:none}
+.tip b{font-size:15px}
+.tip .row{display:flex;gap:7px;align-items:center;margin-top:4px}
+.tip .no{color:var(--sub)}
+.side h2{font-size:20px;margin:0 0 2px}
+.side p{margin:0 0 12px;font-size:14px;color:var(--sub)}
+.bars{display:grid;gap:12px}
+.bar .lab{display:flex;justify-content:space-between;font-size:15px;gap:8px}
+.bar .lab span:last-child{color:var(--sub);font-variant-numeric:tabular-nums}
+.bar .track{height:10px;border-radius:0 5px 5px 0;margin-top:4px;background:var(--panel)}
+.bar .fill{height:100%;border-radius:0 5px 5px 0}
+details{margin-top:16px;font-size:14px}
+summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:600}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+th,td{text-align:right;padding:5px 6px;border-bottom:1px solid var(--rule)}
+th:first-child,td:first-child{text-align:left}
+.notes{border-top:1px solid var(--rule);font-size:14px;color:var(--sub)}
+.notes p{margin:0 0 8px;max-width:90ch}
+.legend{display:flex;gap:16px;flex-wrap:wrap;font-size:14px;color:var(--sub);margin-top:8px}
+.legend span{display:flex;gap:6px;align-items:center}
+@media(max-width:900px){.stage{grid-template-columns:minmax(0,1fr)}.figs{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header class="band"><div class="wrap">
+  <h1>4,864 NYC apartment buildings have a chronic heat, pest or mold problem</h1>
+  <p class="lede">Each list counts buildings with the problem in every one of the last three years. 503 buildings are on all three lists.</p>
+  <div class="figs">
+    <div class="fig"><b>3,560</b><span><i class="sw" style="background:var(--heat)"></i>Heat: 5+ complaint days each year</span></div>
+    <div class="fig"><b>2,462</b><span><i class="sw" style="background:var(--pest)"></i>Pests: 2+ apartments cited each year</span></div>
+    <div class="fig"><b>927</b><span><i class="sw" style="background:var(--mold)"></i>Mold: 2+ apartments cited each year</span></div>
+    <div class="fig"><b>503</b><span><i class="sw" style="background:var(--all)"></i>On all three lists</span></div>
+  </div>
+</div></header>
+
+<main class="band"><div class="wrap">
+  <div class="controls">
+    <div class="seg" role="group" aria-label="Which list">
+      <button id="v-heat" data-v="heat" aria-pressed="true"><i class="sw" style="background:var(--heat)"></i>Heat</button>
+      <button id="v-pest" data-v="pest" aria-pressed="false"><i class="sw" style="background:var(--pest)"></i>Pests</button>
+      <button id="v-mold" data-v="mold" aria-pressed="false"><i class="sw" style="background:var(--mold)"></i>Mold</button>
+      <button id="v-all" data-v="all" aria-pressed="false"><i class="sw" style="background:var(--all)"></i>All three</button>
+    </div>
+    <label class="chk"><input type="checkbox" id="worst"> Worst only</label>
+    <div class="search">
+      <input id="q" type="search" placeholder="Find any building, e.g. 2766 Barnes Ave" autocomplete="off" aria-label="Find an address">
+      <ul class="results" id="res"></ul>
+    </div>
+  </div>
+
+  <div class="stage">
+    <div>
+      <div class="mapbox" id="box">
+        <canvas id="map" aria-label="Map of problem buildings"></canvas>
+        <div class="zoom"><button id="zin" aria-label="Zoom in">+</button><button id="zout" aria-label="Zoom out">−</button><button id="zfit" aria-label="Reset view" style="font-size:15px">⤢</button></div>
+        <div class="status" id="status">Loading buildings…</div>
+        <div class="tip" id="tip"></div>
+      </div>
+      <div class="legend"><span><i class="sw" style="background:var(--dot);box-shadow:none"></i>Every other apartment building (3+ apartments)</span><span id="legend-sel"></span></div>
+    </div>
+    <aside class="side">
+      <h2 id="side-h">By borough</h2>
+      <p id="side-p">Problem buildings per 1,000 apartment buildings</p>
+      <div class="bars" id="bars"></div>
+      <details>
+        <summary>Table</summary>
+        <div style="overflow-x:auto"><table id="tbl"></table></div>
+      </details>
+    </aside>
+  </div>
+</div></main>
+
+<footer class="band notes"><div class="wrap">
+  <p><b>Definitions.</b> Apartment building: active HPD building with 3+ apartments, public housing (NYCHA) excluded; 157,701 buildings. Heat: a no-heat complaint to HPD on 5+ different days in each year (worst: 15+). Pests: HPD class B/C violations for roaches, mice, rats, vermin or bed bugs in 2+ different apartments each year (worst: 3+). Mold: HPD mold violations of any class in 2+ different apartments each year (worst: 3+). Heat counts heating-season years (October to September, so each holds one whole winter): Oct 2023 – Sep 2026. Pests and mold count calendar years: 2023 – 2025.</p>
+  <p><b>Sources.</b> NYC Open Data (HPD complaints, violations and buildings; MapPLUTO).</p>
+</div></footer>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const cv = $("map"), ctx = cv.getContext("2d"), tip = $("tip");
+const NAMES = {heat: "Heat", pest: "Pests", mold: "Mold", all: "All three"};
+const WORST = {heat: 15, pest: 3, mold: 3}, BASE = {heat: 5, pest: 2, mold: 2};
+const COS = Math.cos(40.7 * Math.PI / 180);
+let D = null, view = "heat", worst = false, pts = [], hover = null, pick = null;
+let cam = {x: 0, y: 0, k: 1}, fit = null, W = 0, H = 0, dpr = 1;
+
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
+const css = n => getComputedStyle(document.body).getPropertyValue(n).trim();
+const resolve = n => { const e = document.createElement("i"); e.style.color = `var(${n})`; document.body.append(e); const c = getComputedStyle(e).color; e.remove(); return c; };
+const on = (b, l, w) => b[{heat: 5, pest: 6, mold: 7}[l]] >= (w ? WORST : BASE)[l];
+const inView = b => view === "all" ? ["heat", "pest", "mold"].every(l => on(b, l, worst)) : on(b, view, worst);
+
+function proj(lon, lat) { return [(lon + 74.0) * COS, -(lat - 40.7)]; }
+
+function size() {
+  const r = cv.getBoundingClientRect(); dpr = window.devicePixelRatio || 1;
+  W = r.width; H = r.height; cv.width = W * dpr; cv.height = H * dpr;
+  if (D) { setFit(); draw(); }
+}
+function setFit() {
+  const x0 = (-74.26 + 74) * COS, x1 = (-73.70 + 74) * COS, y0 = -(40.92 - 40.7), y1 = -(40.49 - 40.7);
+  const k = Math.min(W / (x1 - x0), H / (y1 - y0)) * 0.96;
+  const f = {k, x: W / 2 - k * (x0 + x1) / 2, y: H / 2 - k * (y0 + y1) / 2};
+  if (!fit || (cam.k === fit.k && cam.x === fit.x && cam.y === fit.y)) cam = {...f};
+  fit = f;
+}
+const sx = p => p[0] * cam.k + cam.x, sy = p => p[1] * cam.k + cam.y;
+
+function draw() {
+  if (!D) return;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.fillStyle = resolve("--bg"); ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = resolve("--dot");
+  const g = Math.max(1, Math.min(2.2, cam.k / fit.k * 0.9));
+  const bg = D.bgp;
+  for (let i = 0; i < bg.length; i += 2) {
+    const x = bg[i] * cam.k + cam.x, y = bg[i + 1] * cam.k + cam.y;
+    if (x > -2 && y > -2 && x < W + 2 && y < H + 2) ctx.fillRect(x - g / 2, y - g / 2, g, g);
+  }
+  const col = resolve(view === "all" ? "--all" : "--" + view), ring = resolve("--bg");
+  const r = Math.max(2.4, Math.min(6, 2.4 * Math.sqrt(cam.k / fit.k)));
+  pts = [];
+  for (const b of D.b) if (inView(b)) { const x = sx(b.p), y = sy(b.p); if (x > -9 && y > -9 && x < W + 9 && y < H + 9) pts.push([x, y, b]); }
+  ctx.lineWidth = 1.2; ctx.strokeStyle = ring; ctx.fillStyle = col;
+  for (const [x, y] of pts) { ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); ctx.stroke(); }
+  for (const h of [hover, pick]) if (h) {
+    const x = sx(h.p), y = sy(h.p);
+    if (h.i === undefined) { ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fillStyle = resolve("--ink"); ctx.fill(); }
+    ctx.beginPath(); ctx.arc(x, y, r + 4, 0, 7); ctx.lineWidth = 2; ctx.strokeStyle = resolve("--ink"); ctx.stroke();
+  }
+}
+
+function sidebar() {
+  const boros = Object.keys(D.boro).sort();
+  const rows = boros.map(bo => {
+    const n = D.b.filter(b => b[3] === bo && inView(b)).length;
+    return {bo, n, rate: 1000 * n / D.boro[bo]};
+  });
+  const max = Math.max(...rows.map(r => r.rate), 0.001);
+  const col = view === "all" ? "var(--all)" : `var(--${view})`;
+  const total = rows.reduce((s, r) => s + r.n, 0);
+  $("side-h").textContent = `${NAMES[view]}${worst ? " (worst)" : ""}: ${total.toLocaleString()} buildings`;
+  $("bars").innerHTML = rows.sort((a, b) => b.rate - a.rate).map(r =>
+    `<div class="bar"><div class="lab"><span>${esc(r.bo)}</span><span>${r.rate.toFixed(1)} per 1,000 · ${r.n.toLocaleString()}</span></div>
+     <div class="track"><div class="fill" style="width:${(100 * r.rate / max).toFixed(1)}%;background:${col}"></div></div></div>`).join("");
+  $("tbl").innerHTML = `<thead><tr><th>Borough</th><th>Apartment buildings</th><th>On list</th><th>Per 1,000</th></tr></thead><tbody>` +
+    rows.sort((a, b) => a.bo.localeCompare(b.bo)).map(r => `<tr><td>${esc(r.bo)}</td><td>${D.boro[r.bo].toLocaleString()}</td><td>${r.n.toLocaleString()}</td><td>${r.rate.toFixed(1)}</td></tr>`).join("") + "</tbody>";
+  $("legend-sel").innerHTML = `<i class="sw" style="background:${col}"></i>${esc(NAMES[view])} list${worst ? ", worst only" : ""}`;
+}
+
+function showTip(b, x, y) {
+  if (!b) { tip.style.display = "none"; return; }
+  const line = (l, label, unit) => {
+    const v = b[{heat: 8, pest: 9, mold: 10}[l]], yes = on(b, l, false);
+    return `<div class="row ${yes ? "" : "no"}"><i class="sw" style="background:${yes ? `var(--${l})` : "var(--rule)"}"></i>${label}: ${v} ${unit}${yes && on(b, l, true) ? " · worst list" : ""}</div>`;
+  };
+  tip.innerHTML = `<b>${esc(b[2])}</b><div class="no">${esc(b[3])} · ${b[4]} apartments</div>
+    <div style="margin-top:8px;font-size:13px;font-weight:600">Latest year of data</div>
+    ${line("heat", "Heat", "complaint days (2025–26 heat season)")}${line("pest", "Pests", "apartments cited (2025)")}${line("mold", "Mold", "apartments cited (2025)")}
+    <div class="no" style="margin-top:6px;font-size:13px">${["heat", "pest", "mold"].some(l => on(b, l, false)) ? "Colored = on that list" : "Not on any list"}</div>`;
+  tip.style.display = "block";
+  const bw = $("box").clientWidth, tw = tip.offsetWidth, th = tip.offsetHeight;
+  tip.style.left = Math.min(Math.max(8, x + 14), bw - tw - 8) + "px";
+  tip.style.top = (y + 14 + th > $("box").clientHeight ? y - th - 14 : y + 14) + "px";
+}
+
+function nearest(x, y) {
+  let best = null, bd = 14 * 14;
+  for (const [px, py, b] of pts) { const d = (px - x) ** 2 + (py - y) ** 2; if (d < bd) { bd = d; best = b; } }
+  return best;
+}
+
+function setView(v) {
+  view = v; pick = null;
+  document.querySelectorAll(".seg button").forEach(b => b.setAttribute("aria-pressed", b.dataset.v === v));
+  sidebar(); draw();
+}
+function zoomAt(f, x, y) {
+  const k = Math.min(Math.max(cam.k * f, fit.k * 0.8), fit.k * 60);
+  cam.x = x - (x - cam.x) * k / cam.k; cam.y = y - (y - cam.y) * k / cam.k; cam.k = k; draw();
+}
+
+document.querySelectorAll(".seg button").forEach(b => b.addEventListener("click", () => setView(b.dataset.v)));
+$("worst").addEventListener("change", e => { worst = e.target.checked; sidebar(); draw(); });
+$("zin").addEventListener("click", () => zoomAt(1.6, W / 2, H / 2));
+$("zout").addEventListener("click", () => zoomAt(1 / 1.6, W / 2, H / 2));
+$("zfit").addEventListener("click", () => { cam = {...fit}; draw(); });
+cv.addEventListener("wheel", e => { e.preventDefault(); const r = cv.getBoundingClientRect(); zoomAt(Math.exp(-e.deltaY * 0.0015), e.clientX - r.left, e.clientY - r.top); }, {passive: false});
+
+const ptrs = new Map(); let pinch = 0, moved = false;
+cv.addEventListener("pointerdown", e => { cv.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, [e.clientX, e.clientY]); moved = false; if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinch = Math.hypot(a[0] - b[0], a[1] - b[1]); } });
+cv.addEventListener("pointermove", e => {
+  const r = cv.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+  if (ptrs.has(e.pointerId)) {
+    const [px, py] = ptrs.get(e.pointerId); ptrs.set(e.pointerId, [e.clientX, e.clientY]);
+    if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; const d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (pinch) zoomAt(d / pinch, (a[0] + b[0]) / 2 - r.left, (a[1] + b[1]) / 2 - r.top); pinch = d; moved = true; return; }
+    const dx = e.clientX - px, dy = e.clientY - py;
+    if (Math.abs(dx) + Math.abs(dy) > 1) { moved = true; cv.classList.add("drag"); cam.x += dx; cam.y += dy; tip.style.display = "none"; draw(); }
+    return;
+  }
+  const b = nearest(x, y);
+  if (b !== hover) { hover = b; draw(); }
+  showTip(b, x, y);
+});
+const up = e => {
+  const r = cv.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+  if (!moved && ptrs.size === 1) { const b = nearest(x, y); hover = b; draw(); showTip(b, x, y); }
+  ptrs.delete(e.pointerId); pinch = 0; cv.classList.remove("drag");
+};
+cv.addEventListener("pointerup", up); cv.addEventListener("pointercancel", up);
+cv.addEventListener("pointerleave", () => { if (!ptrs.size) { hover = null; tip.style.display = "none"; draw(); } });
+
+// ---- address search over every apartment building (search.json, loaded on first use) ----
+const ABBR = {w: "west", e: "east", n: "north", s: "south", st: "street", str: "street", ave: "avenue", av: "avenue",
+  rd: "road", blvd: "boulevard", pl: "place", pkwy: "parkway", dr: "drive", ln: "lane", ter: "terrace", ct: "court",
+  hwy: "highway", sq: "square", bway: "broadway", cres: "crescent", tpke: "turnpike", expy: "expressway"};
+const norm = t => t.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim().split(" ").filter(Boolean)
+  .map(w => (w.match(/^(\d+)(st|nd|rd|th)$/) || [])[1] || ABBR[w] || w);
+const BORO = {1: "Manhattan", 2: "Bronx", 3: "Brooklyn", 4: "Queens", 5: "Staten Island"};
+let S = null, Sload = null;
+function loadSearch() {
+  if (!Sload) Sload = (async () => {
+    const res = await fetch("search.json"); const rd = res.body.getReader(); const parts = []; let got = 0;
+    for (;;) { const {done, value} = await rd.read(); if (done) break; parts.push(value); got += value.length;
+      $("res").innerHTML = `<li style="padding:8px 10px;color:var(--sub)">Loading addresses… ${(got / 1e6).toFixed(1)} MB</li>`; }
+    const raw = JSON.parse(await new Blob(parts).text());
+    const addr = raw.a.split("\n"), vals = new Map(), lst = new Map();
+    for (let j = 0; j < raw.v.length; j += 4) vals.set(raw.v[j], [raw.v[j + 1], raw.v[j + 2], raw.v[j + 3]]);
+    for (let j = 0; j < raw.l.length; j += 2) lst.set(raw.l[j], raw.l[j + 1]);
+    S = {addr, tok: addr.map(norm), boro: raw.r, apts: raw.n, vals, lst};
+  })();
+  return Sload;
+}
+function rec(i) {
+  if (S.lst.has(i)) return D.b[S.lst.get(i)];
+  const v = S.vals.get(i) || [0, 0, 0];
+  const r = [0, 0, S.addr[i], BORO[S.boro[i]], S.apts[i], 0, 0, 0, ...v];
+  r.p = [D.bgp[2 * i], D.bgp[2 * i + 1]]; return r;
+}
+function matches(at, qt) {
+  if (/^\d/.test(qt[0]) && !(qt.length === 1 ? at[0].startsWith(qt[0]) : at[0] === qt[0])) return false;
+  let k = 0;
+  for (let j = 0; j < qt.length; j++) {
+    const last = j === qt.length - 1;
+    while (k < at.length && !(last ? at[k].startsWith(qt[j]) : at[k] === qt[j])) k++;
+    if (k++ >= at.length) return false;
+  }
+  return true;
+}
+async function search() {
+  const qt = norm($("q").value);
+  if (!qt.length || $("q").value.trim().length < 3 || !D) { $("res").innerHTML = ""; return; }
+  await loadSearch();
+  const found = [];
+  for (let i = 0; i < S.tok.length; i++) if (matches(S.tok[i], qt)) found.push(i);
+  found.sort((a, b) => (S.lst.has(b) - S.lst.has(a)) || S.addr[a].length - S.addr[b].length);
+  $("res").innerHTML = found.length ? found.slice(0, 8).map(i => { const b = rec(i);
+      const ls = [["heat", "Heat"], ["pest", "Pests"], ["mold", "Mold"]].filter(([l]) => on(b, l, false)).map(x => x[1]);
+      return `<li><button data-s="${i}">${esc(b[2])} <small>${esc(b[3])} · ${ls.length ? "on " + ls.join(", ") + " list" + (ls.length > 1 ? "s" : "") : "not on any list"}</small></button></li>`; }).join("")
+    : `<li style="padding:8px 10px;color:var(--sub)">No apartment building (3+ apartments) matches. Try house number and street, e.g. 2766 Barnes Ave.</li>`;
+}
+$("q").addEventListener("focus", () => { if (D) loadSearch().then(() => { if (!$("q").value) $("res").innerHTML = ""; }); });
+$("q").addEventListener("input", search);
+$("res").addEventListener("click", e => {
+  const btn = e.target.closest("button[data-s]"); if (!btn) return;
+  const b = rec(+btn.dataset.s);
+  if (b.i !== undefined && !inView(b)) { const l = ["heat", "pest", "mold"].find(l => on(b, l, false)); worst = false; $("worst").checked = false; setView(l); }
+  const k = fit.k * 14; cam = {k, x: W / 2 - b.p[0] * k, y: H / 2 - b.p[1] * k};
+  pick = b; $("res").innerHTML = ""; $("q").value = b[2]; draw(); showTip(b, W / 2, H / 2);
+});
+
+new ResizeObserver(size).observe(cv);
+const themeObs = new MutationObserver(draw); themeObs.observe(document.documentElement, {attributes: true, attributeFilter: ["data-theme"]});
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", draw);
+
+(async () => {
+  try {
+    const res = await fetch("data.json"); const rd = res.body.getReader(); const parts = []; let got = 0;
+    for (;;) { const {done, value} = await rd.read(); if (done) break; parts.push(value); got += value.length; $("status").textContent = `Loading buildings… ${(got / 1e6).toFixed(1)} MB`; }
+    const raw = JSON.parse(await new Blob(parts).text());
+    const bgp = new Float32Array(raw.bg.lon.length * 2);
+    raw.bg.lon.forEach((lo, i) => { const p = proj(lo / 1e4, raw.bg.lat[i] / 1e4); bgp[2 * i] = p[0]; bgp[2 * i + 1] = p[1]; });
+    raw.b.forEach((b, i) => { b.p = proj(b[0], b[1]); b.i = i; });
+    D = {bgp, b: raw.b, boro: raw.boro};
+    $("status").remove(); size(); sidebar();
+  } catch (err) { $("status").textContent = "Couldn't load the map data."; }
+})();
+}
+</script>
+</body>
+</html>
